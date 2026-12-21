@@ -16,10 +16,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install SDK packages
+      - name: Ensure Android SDK 34
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          if [ -d "$ANDROID_HOME/platforms/android-34" ] && [ -d "$ANDROID_HOME/build-tools/34.0.0" ]; then
+            echo "SDK 34 already present"
+          else
+            SM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+            echo "sdkmanager: $SM"
+            yes | "$SM" --licenses > /dev/null || true
+            "$SM" "platforms;android-34" "build-tools;34.0.0"
+          fi
 
       - uses: gradle/actions/setup-gradle@v4
         with:
