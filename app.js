@@ -251,6 +251,7 @@ function startTimer() {
   state.endTime = Date.now() + state.durationSec * 1000;
   tickHandle = setInterval(tick, 250);
   requestWakeLock();
+  if (window.Android) Android.timerStart();
   render();
 }
 
@@ -268,6 +269,7 @@ function fire() {
   playSignal(state.signalId, state.strikes, () => {
     state.phase = 'idle';
     releaseWakeLock();
+    if (window.Android) Android.timerStop();
     render();
   });
 }
@@ -276,6 +278,7 @@ function cancelTimer() {
   clearInterval(tickHandle); tickHandle = null;
   state.phase = 'idle';
   releaseWakeLock();
+  if (window.Android) Android.timerStop();
   render();
 }
 
@@ -498,7 +501,7 @@ loadCustomSounds().then(() => {
   renderControls();
 });
 
-if ('serviceWorker' in navigator &&
+if ('serviceWorker' in navigator && !window.Android &&
     (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-  navigator.serviceWorker.register('./sw.js');
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
