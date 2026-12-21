@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12151f">
+<title>Минутка</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main>
+  <h1>Минутка</h1>
+
+  <div id="time">05:00</div>
+  <div id="status"></div>
+
+  <section id="setup">
+    <div class="label">Через сколько</div>
+    <div class="chips">
+      <button class="chip" data-sec="60">1 мин</button>
+      <button class="chip" data-sec="120">2 мин</button>
+      <button class="chip" data-sec="180">3 мин</button>
+      <button class="chip" data-sec="300">5 мин</button>
+    </div>
+    <div class="stepper">
+      <button id="dur-minus">&minus;10 с</button>
+      <span id="dur-val">05:00</span>
+      <button id="dur-plus">+10 с</button>
+    </div>
+
+    <div class="label">Сигнал</div>
+    <div id="signals"></div>
+    <button id="add-sound">+ Добавить свой звук</button>
+    <input type="file" id="file" accept="audio/*" hidden>
+
+    <div id="count-row" class="stepper">
+      <span class="count-label">Число ударов</span>
+      <button id="cnt-minus">&minus;</button>
+      <span id="cnt-val">10</span>
+      <button id="cnt-plus">+</button>
+    </div>
+  </section>
+
+  <button id="main-btn">Старт</button>
+
+  <p class="hint">Сигнал доиграет до конца сам &mdash; выключать не нужно.
+  Пока идёт отсчёт, экран не гаснет. Не блокируйте телефон кнопкой питания &mdash;
+  при ручной блокировке браузер может заглушить звук.</p>
+  <footer>v1</footer>
+</main>
+<script src="./app.js"></script>
+</body>
+</html>

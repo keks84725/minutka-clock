@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>selftest</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main>
+  <h1>Минутка</h1>
+  <div id="time">05:00</div>
+  <div id="status"></div>
+  <section id="setup">
+    <div class="label">Через сколько</div>
+    <div class="chips">
+      <button class="chip" data-sec="60">1 мин</button>
+      <button class="chip" data-sec="120">2 мин</button>
+      <button class="chip" data-sec="180">3 мин</button>
+      <button class="chip" data-sec="300">5 мин</button>
+    </div>
+    <div class="stepper">
+      <button id="dur-minus">&minus;10 с</button>
+      <span id="dur-val">05:00</span>
+      <button id="dur-plus">+10 с</button>
+    </div>
+    <div class="label">Сигнал</div>
+    <div id="signals"></div>
+    <button id="add-sound">+ Добавить свой звук</button>
+    <input type="file" id="file" accept="audio/*" hidden>
+    <div id="count-row" class="stepper">
+      <span class="count-label">Число ударов</span>
+      <button id="cnt-minus">&minus;</button>
+      <span id="cnt-val">10</span>
+      <button id="cnt-plus">+</button>
+    </div>
+  </section>
+  <button id="main-btn">Старт</button>
+  <pre id="results" style="font-size:12px;white-space:pre-wrap;"></pre>
+</main>
+<script src="./app.js"></script>
+<script>
+'use strict';
+window.alert = () => {};
+window.confirm = () => true;
+const out = [];
+let pass = 0, fail = 0;
+function ok(name, cond) {
+  if (cond) { pass++; out.push('PASS ' + name); }
+  else { fail++; out.push('FAIL ' + name); }
+  document.getElementById('results').textContent = out.join('\n');
+}
+function wavBytes(sec, freq) {
+  const rate = 22050, n = Math.floor(rate * sec);
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  ws(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); ws(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  ws(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(2 * Math.PI * freq * i / rate) * 12000, true);
+  return buf;
+}
+async function main() {
+  try {
+    ok('10 built-in signals', SIGNALS.length === 10);
+    ok('10 rows rendered', document.querySelectorAll('#signals .sig').length === 10);
+
+    for (const sig of SIGNALS) {
+      const n = sig.usesCount ? 3 : 1;
+      const oc = new OfflineAudioContext(1, 44100 * 30, 44100);
+      const comp = oc.createDynamicsCompressor();
+      comp.threshold.value = -8; comp.ratio.value = 4;
+      comp.connect(oc.destination);
+      const gain = oc.createGain();
+      gain.connect(comp);
+      const dur = sig.play(oc, gain, 0.05, n);
+      const buf = await oc.startRendering();
+      const d = buf.getChannelData(0);
+      let peak = 0, sum = 0, tail = 0;
+      for (let i = 0; i < d.length; i++) {
+        const a = Math.abs(d[i]);
+        if (a > peak) peak = a;
+        sum += d[i] * d[i];
+        if (i > d.length - 44100 && a > tail) tail = a;
+      }
+      const rms = Math.sqrt(sum / d.length);
+      ok('audio ' + sig.id + ' (peak=' + peak.toFixed(3) + ' rms=' + rms.toFixed(4) + ' tail=' + tail.toFixed(4) + ')',
+         peak > 0.05 && peak <= 1.2 && rms > 0.005 && tail < 0.05 && dur > 0.5);
+    }
+
+    setDuration(10);
+    ok('duration clamp min', (setDuration(1), state.durationSec === 10));
+    setDuration(10);
+    $('#main-btn').click();
+    ok('start -> running', state.phase === 'running');
+    ok('endTime = now+10s', Math.abs(state.endTime - Date.now() - 10000) < 1000);
+    ok('setup hidden while running', $('#setup').hidden === true);
+    ok('button = Отмена', $('#main-btn').textContent === 'Отмена');
+    $('#main-btn').click();
+    ok('cancel -> idle', state.phase === 'idle' && $('#setup').hidden === false);
+
+    startTimer();
+    state.endTime = Date.now() - 1;
+    tick();
+    ok('fire -> playing', state.phase === 'playing');
+    await new Promise(r => setTimeout(r, 400));
+    ok('playback scheduled', !!active);
+    ok('status text', $('#status').textContent.includes('Играет'));
+    stopPlayback();
+    state.phase = 'idle'; releaseWakeLock(); render();
+
+    $('#cnt-minus').click(); $('#cnt-minus').click(); $('#cnt-minus').click();
+    ok('strikes 10->7', state.strikes === 7);
+    ok('settings persisted', JSON.parse(localStorage.getItem('ritual-timer')).strikes === 7);
+    state.strikes = 10; saveSettings(); renderControls();
+
+    const f = new File([wavBytes(0.3, 440)], 'test.wav', { type: 'audio/wav' });
+    await addSound(f);
+    ok('custom added', customSounds.length === 1);
+    ok('11 rows with custom', document.querySelectorAll('#signals .sig').length === 11);
+    ok('custom auto-selected', state.signalId === customSounds[0].id);
+    const cd = await playSignal(customSounds[0].id, 1);
+    ok('custom plays 0.3s', Math.abs(cd - 0.3) < 0.05);
+    stopPlayback();
+    const all = await dbTx('readonly', s => s.getAll());
+    ok('persisted in IndexedDB', all.length === 1 && all[0].name === 'test');
+    await deleteSound(customSounds[0].id);
+    ok('custom deleted', customSounds.length === 0 && document.querySelectorAll('#signals .sig').length === 10);
+    ok('fallback to kuranty', state.signalId === 'kuranty');
+  } catch (e) {
+    fail++;
+    out.push('FAIL exception: ' + (e && e.stack || e));
+  }
+  const summary = 'TOTAL ' + pass + '/' + (pass + fail) + ' PASS';
+  out.push(summary);
+  document.getElementById('results').textContent = out.join('\n');
+  document.title = summary;
+}
+window.addEventListener('load', () => setTimeout(main, 100));
+</script>
+</body>
+</html>
